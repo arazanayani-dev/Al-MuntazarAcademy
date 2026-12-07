@@ -3,6 +3,7 @@ import { S, ME, TODAY } from '../state.js';
 import { DOW, DOWL, fd, fdl, ft, pd, addDays } from '/shared/dates.js';
 import { callPeople, clashesOf } from '/shared/callpeople.js';
 import { isAns } from '/shared/scoring.js';
+import { examinedSubjects } from '/shared/grading.js';
 import { esc, chip, tile, pct, opts, act, tbl, tx, stmtList } from '../ui.js';
 import {
   cls, stu, course, courseLabel, topicOf, group, teacherName, classStudents, classSessions, classAtt, weeksDone, weekLabel,
@@ -86,7 +87,9 @@ export function chapterRows(c) {
 export function viewClass() {
   const c = cls(S.p.cid); if (!c) return '<div>' + act('back', '', 'Back', 'link') + '</div><p class="empty">This class is not available.</p>';
   const studs = classStudents(c.id); const ss = classSessions(c.id); const canLog = ME.role === 'locadmin' || ME.role === 'teacher';
-  const sems = []; for (let s = 1; s <= c.sem; s++) if (studs.some(x => semResult(x.id, c.course, s) !== 'none')) sems.push(s);
+  /* the location responsible and super admin see every semester's marksheet, to enter marks from a paper exam */
+  const enters = (ME.role === 'locadmin' || ME.role === 'super') && c.course !== 'INR';
+  const sems = []; for (let s = 1; s <= c.sem; s++) if (enters || studs.some(x => semResult(x.id, c.course, s) !== 'none')) sems.push(s);
   const assistant = c.assistantId && stu(c.assistantId);
   const canMove = (ME.role === 'locadmin' || ME.role === 'coord') && !ended(c);
   const loginCell = s => { const u = (S.logins || {})[s.id]; return '<td>' + (u ? esc(u) : act('stuLoginOpen', s.id, 'Create login')) + '</td>'; };
@@ -124,16 +127,21 @@ export function viewClass() {
 export function viewMarks() {
   const c = cls(S.p.cid); const sem = S.p.sem; const key = c.id + '|' + sem; const pub = !!S.published[key]; const studs = classStudents(c.id);
   const subs = S.subjects.filter(s => s.exam);
+  const examined = pub && S.published[key].subs ? S.published[key].subs : examinedSubjects(S.results, c.id, sem, subs.map(k => k.key));
   /* a subject with chapter papers shows how its mark was made: 50% chapter average, 50% exam */
   const cell = (s, k) => { const v = best(s.id, c.course, sem, k.key); const ch = chaptersFor(c.course, sem, k.key); const d = ch.length ? markDetail(s.id, c.course, sem, k.key) : null;
     const how = d ? '<div class="sub small">chapters ' + (d.average == null ? '–' : d.average + '%') + ' · exam ' + (d.exam == null ? 'not taken' : d.exam + '%') + '</div>' : '';
-    return v === null ? '<td class="r sub">' + (d ? 'Exam not taken' + how : 'Not taken') + '</td>' : '<td class="r">' + v + '% ' + (v >= 50 ? chip('ok', 'Pass') : chip('warn', 'Fail')) + how + '</td>'; };
+    /* a mark entered from a paper exam shows as written, e.g. 41 / 50 */
+    const paper = S.results.find(r => r.sid === s.id && r.cid === c.id && r.sem === sem && r.sub === k.key && r.paper && r.mark != null);
+    const pap = paper ? '<div class="sub small">paper exam ' + paper.mark + ' / ' + paper.outOf + '</div>' : '';
+    if (v === null && !examined.includes(k.key)) return '<td class="r sub">Not examined</td>';
+    return v === null ? '<td class="r sub">' + (d ? 'Exam not taken' + how : 'Not taken') + '</td>' : '<td class="r">' + v + '% ' + (v >= 50 ? chip('ok', 'Pass') : chip('warn', 'Fail')) + pap + how + '</td>'; };
   const lab = { pass: chip('ok', 'Passed'), fail: chip('warn', 'Re-exam due'), incomplete: chip('gold', 'Incomplete'), none: chip('mute', 'No marks') };
   const withChapters = subs.filter(k => chaptersFor(c.course, sem, k.key).length).map(k => k.name);
-  return '<div>' + act('back', '', 'Back', 'link') + '</div><div class="head"><div><h1>' + c.id + ' · Semester ' + sem + ' marksheet</h1><div class="sub">Pass mark is 50% in each subject; the best attempt counts' + (withChapters.length ? '. ' + esc(withChapters.join(', ')) + ': 50% the average of the chapter papers (a paper not taken counts as 0) and 50% the semester exam' : '') + '</div></div>' +
-    '<div class="btns">' + (pub ? chip('ok', 'Published to students') : ME.role === 'locadmin' ? act('publish', key, 'Publish results', 'btn primary') : chip('gold', 'Not published yet')) + '</div></div>' +
+  return '<div>' + act('back', '', 'Back', 'link') + '</div><div class="head"><div><h1>' + c.id + ' · Semester ' + sem + ' marksheet</h1><div class="sub">Pass mark is 50% in each subject examined; the best attempt counts' + (withChapters.length ? '. ' + esc(withChapters.join(', ')) + ': 50% the average of the chapter papers (a paper not taken counts as 0) and 50% the semester exam' : '') + '</div></div>' +
+    '<div class="btns">' + (ME.role === 'locadmin' || ME.role === 'super' ? act('paperOpen', key, 'Enter paper exam marks') : '') + (pub ? chip('ok', 'Published to students') : ME.role === 'locadmin' ? act('publish', key, 'Publish results', 'btn primary') : chip('gold', 'Not published yet')) + '</div></div>' +
     '<section class="card">' + tbl([['Student']].concat(subs.map(s => [esc(s.name), 1])).concat([['Semester result']]), studs.map(s => '<tr><th scope="row">' + esc(s.name) + '</th>' + subs.map(k => cell(s, k)).join('') + '<td>' + lab[semResult(s.id, c.course, sem)] + '</td></tr>')) +
-    (pub ? '' : '<p class="sub small">Students see nothing until results are published. Publishing also issues the semester certificate to everyone who passed every subject.</p>') + '</section>';
+    (pub ? '' : '<p class="sub small">Students see nothing until results are published. Publishing also issues the semester certificate to everyone who passed every subject examined this semester (if only Belief was examined, Belief alone).</p>') + '</section>';
 }
 
 export function viewLog() {

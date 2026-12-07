@@ -5,7 +5,7 @@ import { esc, chip, pct, act, pageHead } from '../ui.js';
 import { examRow, chapterRows, chaptersToOpen, readinessOf, readyChip, readinessDetail, itemDetail } from './shared.js';
 import {
   course, classStudents, classAtt, weeksDone, weekLabel, courseLabel, group, topicOf, lesson, nextDate, whenFor, stuStats,
-  semResult, best, subName, readAlert, classReading, lastWeek, TG, canSee, matScope, sharesOf, scopes, invited, trWhen, ACCESS,
+  semResult, semSubjects, best, subName, readAlert, classReading, lastWeek, TG, canSee, matScope, sharesOf, scopes, invited, trWhen, ACCESS,
   myTeacher, matHref, teacherTitle
 } from '../logic.js';
 
@@ -85,7 +85,7 @@ function teacherData() {
     const st = stuStats(s);
     if (st.status === 'risk') attn.push('<div class="row"><div><div class="b">' + esc(s.name) + '</div><div class="small warn-t">Absent ' + st.miss + ' sessions running · ' + c.id + '</div></div></div>');
     if (st.status === 'followup') attn.push('<div class="row"><div><div class="b">' + esc(s.name) + '</div><div class="small warn-t">Absent ' + st.miss + ' sessions running · escalated to the location admins · ' + c.id + '</div></div></div>');
-    for (let sem = 1; sem <= c.sem; sem++) if (S.published[c.id + '|' + sem] && semResult(s.id, c.course, sem) === 'fail') { const f = ['b', 'l', 'e'].filter(k => best(s.id, c.course, sem, k) < 50).map(subName).join(', '); attn.push('<div class="row"><div><div class="b">' + esc(s.name) + '</div><div class="small gold-t">Re-exam due: ' + esc(f) + ', Semester ' + sem + ' · ' + c.id + '</div></div></div>'); }
+    for (let sem = 1; sem <= c.sem; sem++) if (S.published[c.id + '|' + sem] && semResult(s.id, c.course, sem) === 'fail') { const f = semSubjects(s.id, c.course, sem).filter(k => best(s.id, c.course, sem, k) < 50).map(subName).join(', '); attn.push('<div class="row"><div><div class="b">' + esc(s.name) + '</div><div class="small gold-t">Re-exam due: ' + esc(f) + ', Semester ' + sem + ' · ' + c.id + '</div></div></div>'); }
   }));
   /* chapters the class has finished whose paper is not open yet */
   mine.forEach(c => chaptersToOpen(c).forEach(x => attn.push('<div class="row"><div><div class="b">' + c.id + ' · ' + esc(x.k.name) + ' chapter ' + x.n + ' paper is ready to open</div><div class="small gold-t">The class finished the chapter in week ' + x.due.week + ' (' + fd(x.due.on) + ')</div></div>' + act('chWinOpen', c.id + '|' + x.k.key + '|' + x.n, 'Open paper', 'btn primary') + '</div>')));

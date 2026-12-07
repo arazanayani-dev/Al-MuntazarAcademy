@@ -209,6 +209,17 @@ const A = {
   async shareSave(mid) { await call('shareSave', { mid, cid: S.form.cid }); S.modal = null; },
   async rsvp(arg) { const a = arg.split('|'); await call('rsvp', { id: a[0], answer: a[1] }); },
   async publish(key) { await call('publish', { key }); },
+  /* the paper exam marks already entered for the chosen subject are filled in */
+  paperOpen(key) {
+    const i = key.lastIndexOf('|'); const cid = key.slice(0, i); const sem = +key.slice(i + 1);
+    const sub = (S.modal && S.modal.t === 'paper' && S.form.sub) || 'b';
+    const marks = {}; let outOf = 50;
+    S.results.filter(r => r.cid === cid && r.sem === sem && r.sub === sub && r.paper).forEach(r => { marks[r.sid] = r.mark; outOf = r.outOf || outOf; });
+    S.form = { sub, outOf, marks }; S.modal = { t: 'paper', cid, sem };
+  },
+  async paperSave() {
+    const m = S.modal; await call('paperMarks', { cid: m.cid, sem: m.sem, sub: S.form.sub, outOf: S.form.outOf, marks: S.form.marks }); S.modal = null;
+  },
   async remind(id) { await call('remind', { id }); },
   async chartLoad(key) { await call('chartLoad', { key }); },
   /* the dialog on screen changes before the action runs, so that if the action is refused the message shows on
@@ -499,6 +510,8 @@ function onInput(ev) {
     const n = examCount(); const c = document.getElementById('ex-count'); if (c) c.textContent = n + ' of ' + S.exam.qs.length + ' answered.';
     const b = document.getElementById('ex-submit'); if (b) b.disabled = n < S.exam.qs.length;
   }
+  /* changing the subject of paper exam marks shows the marks already entered for it */
+  if (el.dataset.bind === 'form.sub' && S.modal && S.modal.t === 'paper' && ev.type === 'change') A.paperOpen(S.modal.cid + '|' + S.modal.sem);
   if (el.dataset.rerender && ev.type === 'change') render();
 }
 document.addEventListener('input', onInput);

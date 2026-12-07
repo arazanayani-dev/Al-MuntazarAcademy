@@ -69,6 +69,16 @@ export function modalHtml() {
         '<div class="btns">' + act('assistSave', c.id, 'Save', 'btn primary') + act('modalClose', '', 'Cancel') + '</div>'
         : '<p>This class has no students yet.</p><div class="btns">' + act('modalClose', '', 'Close', 'btn primary') + '</div>');
   }
+  /* marks from a semester exam sat on paper, one subject at a time */
+  if (m.t === 'paper') {
+    const c = cls(m.cid); const f = S.form; const subs = S.subjects.filter(s => s.exam);
+    const studs = classStudents(c.id).slice().sort((a, x) => a.name.localeCompare(x.name));
+    b = '<h2>Paper exam marks · ' + esc(c.id) + ' Semester ' + m.sem + '</h2><p class="sub">For an exam sat on paper. Type each student\'s mark; leave a box empty to skip that student. Entering a mark again replaces it, and the best of this and any online attempt counts. Subjects that were not examined are left out of the semester result, so a semester examined in Belief alone is passed on Belief.</p>' +
+      '<div class="field"><label for="pm-s">Subject</label><select id="pm-s" data-bind="form.sub" data-rerender="1">' + opts(subs.map(s => [s.key, s.name]), f.sub) + '</select></div>' +
+      '<div class="field"><label for="pm-o">Marked out of</label><input id="pm-o" type="number" min="1" max="1000" data-bind="form.outOf" value="' + esc(f.outOf) + '"></div>' +
+      '<div class="rows">' + (studs.map(s => '<div class="row"><label class="b" for="pm-' + s.id + '">' + esc(s.name) + '</label><input id="pm-' + s.id + '" type="number" min="0" step="0.5" style="max-width:110px" data-bind="form.marks.' + s.id + '" value="' + esc(f.marks[s.id] == null ? '' : f.marks[s.id]) + '"></div>').join('') || '<p class="empty">This class has no students.</p>') + '</div>' +
+      '<div class="btns">' + act('paperSave', '', 'Save marks', 'btn primary') + act('modalClose', '', 'Cancel') + '</div>';
+  }
   if (m.t === 'promote') {
     const c = cls(m.cid); const k = course(c.course); const r = semReady(c); const studs = classStudents(c.id);
     const lab = { pass: chip('ok', 'Passed'), fail: chip('warn', 'Failed'), incomplete: chip('gold', 'Incomplete'), none: chip('mute', 'No marks') };

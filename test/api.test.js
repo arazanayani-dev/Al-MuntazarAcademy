@@ -1418,3 +1418,25 @@ test('multiple-choice questions come in from Excel, checked row by row', async (
   /* importing the same file again skips what is now in the bank */
   assert.equal((await mk.act('qImportRows', { items: ready })).status, 400);
 });
+
+test('marks from a paper exam are entered per student, and a semester examined in Belief alone is passed on Belief', async () => {
+  const lr = await login('jafar'); const tc = await login('maryam');
+  const cid = (await lr.act('classSave', { course: 'BAS', sem: 1, g: 'F', day: 2, time: '19:00', start: '2026-09-01', teacher: 't1' })).body.result.id;
+  for (const n of ['Paper One', 'Paper Two', 'Paper Three']) await enrol(lr, cid, n);
+  const id = n => store.all('students').find(s => s.name === n).id;
+  assert.equal((await tc.act('paperMarks', { cid, sem: 1, sub: 'b', outOf: 50, marks: {} })).status, 403, 'teachers do not enter marks');
+  assert.equal((await lr.act('paperMarks', { cid, sem: 1, sub: 'b', outOf: 50, marks: { [id('Paper One')]: 51 } })).status, 400, 'no more than the paper is out of');
+  const r = await lr.act('paperMarks', { cid, sem: 1, sub: 'b', outOf: 50, marks: { [id('Paper One')]: 41, [id('Paper Two')]: 20, [id('Paper Three')]: '' } });
+  assert.equal(r.status, 200); assert.match(r.body.toast, /Belief marks saved for 2 students/);
+  // entering a mark again replaces it
+  await lr.act('paperMarks', { cid, sem: 1, sub: 'b', outOf: 50, marks: { [id('Paper One')]: 44 } });
+  const mine = store.all('results').filter(x => x.sid === id('Paper One') && x.cid === cid);
+  assert.equal(mine.length, 1); assert.deepEqual([mine[0].pct, mine[0].mark, mine[0].outOf, mine[0].paper], [88, 44, 50, true]);
+  // once published, the semester is judged on the subjects examined: Belief only
+  assert.equal((await lr.act('publish', { key: cid + '|1' })).status, 200);
+  const pub = (await lr.get('/api/data')).body.data.published[cid + '|1'];
+  assert.deepEqual(pub.subs, ['b']);
+  const { notYetPassed } = await import('../server/actions.js');
+  assert.ok(!notYetPassed(store, id('Paper One'), 'BAS').includes(1), 'passed Semester 1 on Belief alone');
+  assert.ok(notYetPassed(store, id('Paper Two'), 'BAS').includes(1), '40% is below the pass mark');
+});

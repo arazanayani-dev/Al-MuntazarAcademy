@@ -6,7 +6,7 @@ import { qScore } from '../public/shared/scoring.js';
 import { canSeeMaterial, invited, approved, rolesOf, teacherIdFor, ASSIGNABLE, meetingPeople, ownerSidFor } from './access.js';
 import { hashPassword, verifyPassword } from './auth.js';
 import { chaptersOf, planDetailed } from './syllabus.js';
-import { chapterWindow, chapterState, chapterKey, subjectMark, PASS } from '../public/shared/grading.js';
+import { chapterWindow, chapterState, chapterKey, subjectMark, examinedSubjects, PASS } from '../public/shared/grading.js';
 import { callPeople, clashesOf } from '../public/shared/callpeople.js';
 import { teacherTitle } from '../public/shared/teachername.js';
 import { readinessRows, progress, itemProgress, recordId, unitsFor, quizQuestions, guidesOf, QUIZ_SIZE, QUIZ_MIN, QUIZ_PASS } from './readiness.js';
@@ -80,7 +80,11 @@ export function notYetPassed(store, sid, code) {
   const papers = (sem, sub) => [...new Set(live.filter(q => q.sem === sem && q.sub === sub).map(q => q.chapter))];
   const missing = [];
   /* the subject mark counts chapter papers where the subject has them (see shared/grading.js) */
-  for (let sem = 1; sem <= k.sems; sem++) if (!subs.every(s => { const m = subjectMark(res.filter(r => r.sem === sem && r.sub === s.key), papers(sem, s.key)); return m != null && m >= PASS; })) missing.push(sem);
+  const allRes = store.all('results'); const keys = subs.map(s => s.key);
+  for (let sem = 1; sem <= k.sems; sem++) {
+    const cid = (res.find(r => r.sem === sem) || {}).cid; const want = cid ? examinedSubjects(allRes, cid, sem, keys) : keys;
+    if (!want.every(key => { const m = subjectMark(res.filter(r => r.sem === sem && r.sub === key), papers(sem, key)); return m != null && m >= PASS; })) missing.push(sem);
+  }
   return missing;
 }
 /* A class's exam window, opened by its teacher or location responsible for its current semester. */
@@ -394,6 +398,29 @@ export const ACTIONS = {
     const pub = { ...ctx.store.get('published', {}) }; pub[c.id + '|' + sem] = true; ctx.store.set('published', pub);
     ctx.store.all('students').filter(s => s.classId === c.id).forEach(s => notify(ctx, s.id, 'student', 'Semester ' + sem + ' results for ' + c.id + ' are published.'));
     return { toast: 'Results published. Students can now see their marks and certificates.' };
+  } },
+  /* Marks from a semester exam sat on paper, typed in per student (e.g. 41 out of 50). A student's entered mark is
+     kept as one result and replaced if entered again; online attempts stay, and the best mark counts. */
+  paperMarks: { roles: ['locadmin', 'super'], run(ctx, a) {
+    const c = classIn(ctx, str(a.cid)); const sem = int(a.sem, 1, 10, 0); need(sem >= 1 && sem <= c.sem, 'Unknown semester.');
+    const sub = ctx.store.find('subjects', str(a.sub)); need(sub && sub.exam, 'Choose an examined subject.');
+    const outOf = Number(a.outOf); need(Number.isFinite(outOf) && outOf >= 1 && outOf <= 1000, 'Enter what the paper was marked out of.');
+    const marks = a.marks && typeof a.marks === 'object' ? a.marks : {};
+    const studs = ctx.store.all('students').filter(s => s.classId === c.id || ctx.store.all('results').some(r => r.sid === s.id && r.cid === c.id && r.sem === sem));
+    let n = 0;
+    studs.forEach(s => {
+      const raw = marks[s.id]; if (raw === undefined || raw === null || String(raw).trim() === '') return;
+      const v = Number(raw); need(Number.isFinite(v) && v >= 0 && v <= outOf, s.name + ': the mark must be between 0 and ' + outOf + '.');
+      const pct = Math.round(v / outOf * 100);
+      const prior = ctx.store.all('results').filter(r => r.sid === s.id && r.course === c.course && r.sem === sem && r.sub === sub.key && !r.chapter);
+      const old = prior.find(r => r.paper && r.cid === c.id);
+      ctx.store.put('results', { id: old ? old.id : uid('r'), sid: s.id, cid: c.id, course: c.course, sem, sub: sub.key, pct, mark: v, outOf, paper: true,
+        attempt: old ? old.attempt : prior.length + 1, by: ctx.user.name, date: ctx.today });
+      n++;
+    });
+    need(n, 'Enter at least one mark.');
+    const pub = !!ctx.store.get('published', {})[c.id + '|' + sem];
+    return { toast: sub.name + ' marks saved for ' + n + (n === 1 ? ' student' : ' students') + '. ' + (pub ? 'Results are already published, so students see them now.' : 'Students see them once the results are published.') };
   } },
   remind: { roles: ['locadmin'], run(ctx, a) {
     const x = ctx.store.find('sessions', str(a.id)); need(x, 'Session not found.', 404); const c = classIn(ctx, x.classId);

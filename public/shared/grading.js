@@ -31,6 +31,15 @@ export function chapterDue(c, sub, n, sessions, chartData) {
   return x ? { week, on: x.date } : { week };
 }
 
+/* The subjects a class was examined in for a semester: those with a semester exam mark (online or entered from a
+   paper exam) for any of its students. A semester where only Belief was examined is passed on Belief alone.
+   With no marks yet, every examined subject counts. */
+export function examinedSubjects(results, cid, sem, allSubs) {
+  const had = new Set((results || []).filter(r => r.cid === cid && r.sem === sem && !r.chapter && (r.pct != null || r.pending)).map(r => r.sub));
+  const subs = allSubs.filter(k => had.has(k));
+  return subs.length ? subs : allSubs.slice();
+}
+
 /* the subject mark from one student's results for that course, semester and subject; null while the
    semester exam has not been taken (or has no published mark) */
 export function subjectMark(results, chapters) {

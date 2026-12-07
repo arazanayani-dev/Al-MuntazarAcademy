@@ -2,7 +2,7 @@
 import { S, TODAY, ME } from './state.js';
 import { addDays, pd, ft, fd, fdl, weekStart, diffDays } from '/shared/dates.js';
 import { chip } from './ui.js';
-import { chapterList, subjectMark, markParts } from '/shared/grading.js';
+import { chapterList, subjectMark, markParts, examinedSubjects } from '/shared/grading.js';
 
 export const BELIEF = ['Tauheed', 'Adl', 'Nabuwwat', 'Imamat', 'Maad'];
 export const INTRO = ['What is Religion?', 'Misunderstandings about Religion', "Imam Ali's wager", 'Necessary Qualities of a Religion', 'Test and certificate'];
@@ -126,7 +126,14 @@ export const chaptersFor = (crs, sem, sub) => chapterList(S.chapterCount, crs, s
 /* the subject mark: the semester exam, combined with the chapter papers where the subject has them */
 export function best(sid, crs, sem, sub) { return subjectMark(resultsOf(sid, crs, sem, sub), chaptersFor(crs, sem, sub)); }
 export function markDetail(sid, crs, sem, sub) { return markParts(resultsOf(sid, crs, sem, sub), chaptersFor(crs, sem, sub)); }
-export function semResult(sid, crs, sem) { const m = ['b', 'l', 'e'].map(k => best(sid, crs, sem, k)); if (m.some(x => x === null)) return m.every(x => x === null) ? 'none' : 'incomplete'; return m.every(x => x >= 50) ? 'pass' : 'fail'; }
+/* the subjects a semester is judged on: those its class was examined in (see shared/grading.js) */
+export function semSubjects(sid, crs, sem) {
+  const all = S.subjects.filter(s => s.exam).map(s => s.key);
+  const r = S.results.find(x => x.sid === sid && x.course === crs && x.sem === sem && !x.chapter); if (!r) return all;
+  const p = S.published[r.cid + '|' + sem];
+  return p && p.subs ? p.subs : examinedSubjects(S.results, r.cid, sem, all);
+}
+export function semResult(sid, crs, sem) { const m = semSubjects(sid, crs, sem).map(k => best(sid, crs, sem, k)); if (m.some(x => x === null)) return m.every(x => x === null) ? 'none' : 'incomplete'; return m.every(x => x >= 50) ? 'pass' : 'fail'; }
 export function classAtt(cid, since, until) { let p = 0, n = 0; (since || until ? allSessions(cid) : classSessions(cid)).filter(x => x.held && x.logged && (!since || x.date >= since) && (!until || x.date <= until)).forEach(x => Object.keys(x.att).forEach(k => { n++; if (x.att[k] === 'p') p++; })); return n ? Math.round(p / n * 100) : null; }
 export const locCalls = code => S.calls.filter(c => c.loc === code).sort((a, b) => a.date < b.date ? -1 : 1);
 export const locActions = code => S.actions.filter(a => a.loc === code);

@@ -4,7 +4,7 @@
 import { canSeeMaterial, approved, ACADEMIC_ROLES, rolesOf, teacherIdFor, ownerSidFor } from './access.js';
 import { publicUser } from './auth.js';
 import { readinessRows } from './readiness.js';
-import { PASS } from '../public/shared/grading.js';
+import { PASS, examinedSubjects } from '../public/shared/grading.js';
 import { callPeople, clashesOf } from '../public/shared/callpeople.js';
 
 const strip = o => { const { id, ...rest } = o; return rest; };
@@ -41,6 +41,12 @@ function withoutPrivate(store, user, roles, out) {
   return out;
 }
 
+/* each published semester with the subjects its class was examined in: { 'CID|sem': { subs: ['b'] } } */
+export function publishedWithSubjects(store) {
+  const pub = store.get('published', {}); const res = store.all('results'); const all = store.all('subjects').filter(s => s.exam).map(s => s.key);
+  return Object.fromEntries(Object.keys(pub).filter(k => pub[k]).map(k => { const i = k.lastIndexOf('|'); return [k, { subs: examinedSubjects(res, k.slice(0, i), +k.slice(i + 1), all) }]; }));
+}
+
 function roleSnapshot(store, user, role) {
   const all = c => store.all(c);
   const base = {
@@ -51,7 +57,7 @@ function roleSnapshot(store, user, role) {
     exams: all('exams'),
     /* outside the academic team, only approved traditions are used */
     traditions: ACADEMIC_ROLES.includes(user.role) ? all('traditions') : all('traditions').filter(approved),
-    published: store.get('published', {}),
+    published: publishedWithSubjects(store),
     charts: store.get('charts', {}),
     /* live syllabus chart topics per course-semester: { b: [...weeks], l: [...], e: [...] } */
     chartData: store.get('chartData', {}),
